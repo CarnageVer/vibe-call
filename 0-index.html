@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Vibe Call</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d0a1f;color:#fff;font-family:system-ui,sans-serif;min-height:100vh}
+button,select,input{font:inherit}
+button{background:#7b3cff;color:#fff;border:0;border-radius:12px;padding:10px 14px;margin:3px;font-weight:700}
+button.off{background:#444}
+button.red{background:#ff3b5c}
+button.green{background:#19b36b}
+button.small{padding:6px 10px;font-size:14px}
+input{background:#1d1838;color:#fff;border:1px solid #3a3366;border-radius:10px;padding:10px;width:100%}
+#home{max-width:480px;margin:0 auto;padding:18px 14px 40px}
+#home h1{font-size:36px;margin:6px 0 2px;text-align:center}
+.sub{opacity:.8;text-align:center;margin:0 0 10px}
+.card{background:#17122f;border-radius:16px;padding:12px;margin:10px 0}
+.card h3{margin:0 0 8px;font-size:17px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}
+.row input{flex:1}
+.big{width:100%;padding:14px;font-size:17px}
+#myCode{font-weight:800;letter-spacing:3px;color:#ffe600;font-size:22px}
+.fr{display:flex;align-items:center;justify-content:space-between;padding:8px 4px;border-bottom:1px solid #2a2450}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#666;margin-right:8px}
+.dot.on{background:#2ee66e;box-shadow:0 0 6px #2ee66e}
+#room{display:none;height:100vh;flex-direction:column}
+#top{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:#15112c;flex-wrap:wrap}
+#roomTitle{font-weight:800}
+#grid{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;padding:6px;overflow:auto;align-content:start}
+.tile{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:3/4}
+.tile video,.tile canvas{width:100%;height:100%;object-fit:cover;display:block}
+.tile .nm{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:8px;font-size:13px}
+#bar{display:flex;flex-wrap:wrap;justify-content:center;padding:4px;background:#15112c}
+#bar button{padding:9px 11px;font-size:14px}
+#filters{display:flex;overflow-x:auto;padding:4px;background:#110d26;gap:4px}
+#filters button{flex:0 0 auto;padding:8px 10px;font-size:14px;background:#2a2450}
+#filters button.on{background:#ff3b9d}
+.panel{display:none;position:fixed;right:0;top:0;bottom:0;width:min(360px,100%);background:#15112cf5;flex-direction:column;z-index:5}
+.panel .hd{display:flex;justify-content:space-between;align-items:center;padding:8px}
+#msgs{flex:1;overflow:auto;padding:10px}
+#friendsInCall{flex:1;overflow:auto;padding:8px}
+.m{margin:6px 0;padding:8px 10px;background:#241e47;border-radius:12px;word-wrap:break-word}
+.m b{color:#ffe600}
+.sys{opacity:.6;font-size:13px;text-align:center;margin:6px 0}
+#toasts{position:fixed;left:50%;top:10px;transform:translateX(-50%);width:min(420px,94%);z-index:9}
+.toast{background:#2a1f5c;border:1px solid #7b3cff;border-radius:14px;padding:10px 12px;margin-bottom:8px;box-shadow:0 6px 20px #0008}
+.toast p{margin:0 0 6px}
+#status{font-size:13px;opacity:.8}
+.muted{opacity:.6;font-size:14px}
+</style>
+</head>
+<body>
+<div id="toasts"></div>
+
+<div id="home">
+  <h1>📹 Vibe Call</h1>
+  <p class="sub">Video parties with your friends: camera, voice, chat and filters.</p>
+
+  <div class="card">
+    <div class="row"><input id="name" maxlength="20" placeholder="Your name"></div>
+    <div class="row" style="justify-content:space-between"><div>Your friend code: <span id="myCode">------</span></div><button id="shareCode" class="small">Share</button></div>
+    <div id="netStatus" class="muted">Going online...</div>
+  </div>
+
+  <button id="partyBtn" class="big">🎉 Start a party (up to 10)</button>
+  <button id="quickBtn" class="big" style="background:#ff3b9d">⏭️ Quick chat with an online friend</button>
+  <button id="aiBtn" class="big" style="background:#e0a800;color:#000">🤖 Talk to the AI buddy</button>
+
+  <div class="card">
+    <h3>Join a party</h3>
+    <div class="row"><input id="joinCode" maxlength="6" placeholder="Friend code of the host" style="text-transform:uppercase"><button id="joinBtn">Join</button></div>
+  </div>
+
+  <div class="card">
+    <h3>Add a friend</h3>
+    <div class="row"><input id="addCode" maxlength="6" placeholder="Their friend code" style="text-transform:uppercase"><button id="addBtn">Add</button></div>
+    <div id="requests"></div>
+  </div>
+
+  <div class="card">
+    <h3>Friends</h3>
+    <div id="friendList"><p class="muted">No friends yet. Share your friend code or add theirs.</p></div>
+  </div>
+  <p id="homeMsg" style="color:#ffb3c4;text-align:center"></p>
+  <p class="muted" style="text-align:center">Only people with your code can add you or join your party. Keep this page open to show as online. Chrome will ask for your camera and mic: tap Allow.</p>
+</div>
+
+<div id="room">
+  <div id="top"><div id="roomTitle">Party</div><div id="status"></div></div>
+  <div id="grid"></div>
+  <div id="filters"></div>
+  <div id="bar">
+    <button id="camBtn">📷 On</button>
+    <button id="micBtn">🎤 On</button>
+    <button id="flipBtn">🔄 Flip</button>
+    <button id="chatBtn">💬 Chat</button>
+    <button id="invBtn">👥 Invite</button>
+    <button id="talkBtn" style="display:none;background:#e0a800;color:#000">🗣️ Talk</button>
+    <button id="skipBtn" style="background:#ff3b9d">⏭️ Skip</button>
+    <button id="leaveBtn" class="red">Leave</button>
+  </div>
+</div>
+
+<div id="chat" class="panel">
+  <div class="hd"><b>Chat</b><button id="closeChat" class="small">✕</button></div>
+  <div id="msgs"></div>
+  <div class="row" style="padding:8px;margin:0"><input id="msgIn" placeholder="Type a message" maxlength="300"><button id="sendBtn">Send</button></div>
+</div>
+
+<div id="invPanel" class="panel">
+  <div class="hd"><b>Invite friends</b><button id="closeInv" class="small">✕</button></div>
+  <div id="friendsInCall"></div>
+  <div style="padding:8px"><button id="shareParty" class="big">Share party link</button></div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(function(){
+var $=function(id){return document.getElementById(id);};
+var PREFIX='vibecall-u-',MAX=10;
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
+function rnd(n){var L='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',s='';for(var i=0;i<n;i++)s+=L[Math.floor(Math.random()*L.length)];return s;}
+var myCode=ls('vc_code');if(!myCode){myCode=rnd(6);ls('vc_code',myCode);}
+var myId=PREFIX+myCode;
+var myName=ls('vc_name')||'';
+var friends={};try{friends=JSON.parse(ls('vc_friends')||'{}')||{};}catch(e){friends={};}
+var requests={};
+function saveFriends(){ls('vc_friends',JSON.stringify(friends));}
+function idOf(code){return PREFIX+code;}
+function codeOf(id){return String(id).indexOf(PREFIX)===0?String(id).slice(PREFIX.length):String(id);}
+$('name').value=myName;$('myCode').textContent=myCode;
+
+// ---------- toasts ----------
+function toast(text,btns,ms){var d=document.createElement('div');d.className='toast';var p=document.createElement('p');p.textContent=text;d.appendChild(p);
+  var done=false;function close(){if(done)return;done=true;d.remove();}
+  (btns||[]).forEach(function(b){var e=document.createElement('button');e.className='small '+(b.cls||'');e.textContent=b.label;e.onclick=function(){close();b.fn&&b.fn();};d.appendChild(e);});
+  $('toasts').appendChild(d);setTimeout(function(){if(!done){close();var to=(btns||[]).filter(function(b){return b.onTimeout;})[0];if(to)to.fn();}},ms||(btns&&btns.length?15000:4000));return close;}
+
+// ---------- camera + filters ----------
+var localCam=null,outStream=null,camOn=true,micOn=true,facing='user',filter='none',sticker='',t=0;
+var FILTERS=[['Normal','none',''],['B&W','grayscale(1)',''],['Retro','sepia(.9) contrast(1.1)',''],['Pop','saturate(2.2) contrast(1.2)',''],['Cool','hue-rotate(180deg) saturate(1.4)',''],['Neon','hue-rotate(270deg) saturate(3) contrast(1.3)',''],['Glow','brightness(1.3) blur(1.5px)',''],['Invert','invert(1)',''],['Dream','blur(2px) saturate(1.6) brightness(1.1)',''],['😎 Shades','none','😎'],['👑 Crown','none','👑'],['🐱 Cat','none','🐱'],['💖 Hearts','none','💖'],['🔥 Fire','none','🔥'],['✨ Sparkle','none','✨']];
+var cvs=document.createElement('canvas');cvs.width=360;cvs.height=480;var cx=cvs.getContext('2d');
+var vid=document.createElement('video');vid.muted=true;vid.playsInline=true;vid.setAttribute('playsinline','');
+function draw(){t+=1/24;var W=cvs.width,H=cvs.height;cx.filter='none';cx.fillStyle='#111';cx.fillRect(0,0,W,H);
+  if(camOn&&vid.videoWidth){var vw=vid.videoWidth,vh=vid.videoHeight,s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;
+    cx.save();cx.filter=filter;if(facing==='user'){cx.translate(W,0);cx.scale(-1,1);}cx.drawImage(vid,(W-dw)/2,(H-dh)/2,dw,dh);cx.restore();cx.filter='none';
+    if(sticker)drawSticker(W,H);}
+  else{cx.fillStyle='#7b3cff';cx.beginPath();cx.arc(W/2,H/2-20,70,0,7);cx.fill();cx.fillStyle='#fff';cx.font='bold 70px sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText((myName||'?').charAt(0).toUpperCase(),W/2,H/2-16);cx.font='bold 22px sans-serif';cx.fillText('Camera off',W/2,H/2+90);}
+  if(inAI)drawBot();}
+function drawSticker(W,H){cx.textAlign='center';cx.textBaseline='middle';
+  if(sticker==='😎'){cx.font='140px serif';cx.fillText('😎',W/2,H*0.40);}
+  else if(sticker==='👑'){cx.font='130px serif';cx.fillText('👑',W/2,H*0.13+Math.sin(t*3)*6);}
+  else if(sticker==='🐱'){cx.font='90px serif';cx.fillText('🐱',W*0.22,H*0.12);cx.fillText('🐱',W*0.78,H*0.12);}
+  else{cx.font='40px serif';for(var i=0;i<10;i++){var x=(i*73+t*40*(i%2?1:-1))%W;if(x<0)x+=W;var y=H-((t*90+i*53)%H);cx.fillText(sticker,x,y);}}}
+setInterval(draw,1000/24);
+function getCam(){
+  if(localCam)localCam.getTracks().forEach(function(tr){tr.stop();});
+  return navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:640},height:{ideal:480}},audio:{echoCancellation:true,noiseSuppression:true}})
+  .then(function(s){localCam=s;vid.srcObject=s;vid.play().catch(function(){});var a=s.getAudioTracks()[0];if(a)a.enabled=micOn;
+    if(!outStream){outStream=cvs.captureStream(20);if(a)outStream.addTrack(a);}
+    else{var old=outStream.getAudioTracks()[0];if(old)outStream.removeTrack(old);if(a){outStream.addTrack(a);Object.keys(calls).forEach(function(id){var pc=calls[id].peerConnection;if(pc)pc.getSenders().forEach(function(sn){if(sn.track&&sn.track.kind==='audio')sn.replaceTrack(a);});});}}
+    return s;});}
+function stopCam(){if(localCam)localCam.getTracks().forEach(function(tr){tr.stop();});localCam=null;outStream=null;}
+
+// ---------- AI buddy (a simple chat bot, not a real AI) ----------
+var inAI=false,botCvs=document.createElement('canvas');botCvs.width=360;botCvs.height=480;var bx=botCvs.getContext('2d'),botTalking=false,botVoice=null;
+function pickVoice(){var vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];botVoice=vs.filter(function(v){return /en/i.test(v.lang)&&/female|samantha|google us english|zira/i.test(v.name);})[0]||vs.filter(function(v){return /^en/i.test(v.lang);})[0]||null;}
+if(window.speechSynthesis){pickVoice();speechSynthesis.onvoiceschanged=pickVoice;}
+function drawBot(){var W=360,H=480;var g=bx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#3a1d8f');g.addColorStop(1,'#0d0a1f');bx.fillStyle=g;bx.fillRect(0,0,W,H);
+  var bob=Math.sin(t*2)*8,cy=H/2-20+bob;bx.fillStyle='#ffd400';bx.beginPath();bx.arc(W/2,cy,110,0,7);bx.fill();
+  bx.fillStyle='#222';var blink=(t%4)<0.12;[-40,40].forEach(function(dx){bx.beginPath();if(blink)bx.fillRect(W/2+dx-14,cy-30,28,5);else{bx.arc(W/2+dx,cy-28,13,0,7);bx.fill();}});
+  var open=botTalking?Math.abs(Math.sin(t*14))*28+6:6;bx.fillStyle='#7a1030';bx.beginPath();bx.ellipse(W/2,cy+40,42,open,0,0,7);bx.fill();
+  if(!botTalking){bx.strokeStyle='#222';bx.lineWidth=6;bx.beginPath();bx.arc(W/2,cy+22,48,0.25*Math.PI,0.75*Math.PI);bx.stroke();}
+  bx.fillStyle='#fff';bx.font='bold 22px sans-serif';bx.textAlign='center';bx.fillText('Sunny',W/2,H-50);}
+var JOKES=['Why did the phone wear glasses? It lost its contacts!','What do you call a sleeping dinosaur? A dino-snore!','Why are ghosts bad liars? You can see right through them!','Why did the scarecrow win an award? He was outstanding in his field!'];
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+function botReply(q){var s=q.toLowerCase();
+  if(/\b(hi|hello|hey|yo|sup)\b/.test(s))return pick(['Hey '+(myName||'friend')+'! What do you want to talk about?','Hi! I am Sunny. How is your day going?']);
+  if(/how are you|how r u|hru/.test(s))return pick(['I am super good, thanks! How about you?','Feeling sunny as always! You?']);
+  if(/your name|who are you/.test(s))return 'I am Sunny, the Vibe Call buddy. I chat with you when none of your friends are online.';
+  if(/joke|funny|laugh/.test(s))return pick(JOKES);
+  if(/t-?ara|tara|roly|bo peep|lovey|sugar free|sexy love/.test(s))return pick(['T-ara is the best! Roly-Poly is such a classic.','Queens forever! Do you like Lovey-Dovey or Sugar Free more?','Bo Peep Bo Peep came out in 2009. Such a catchy song!']);
+  if(/game|play|roblox|playstation|fortnite|minecraft/.test(s))return pick(['I love games! What is your favorite one right now?','Have you tried Strike Squad or T-ara Dash? They are made by a cool developer.']);
+  if(/time|clock/.test(s))return 'It is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' right now.';
+  if(/bored|nothing to do/.test(s))return pick(['Let us play a game! Think of an animal and I will guess. Is it big?','Tell me a riddle and I will try to solve it!']);
+  if(/sad|upset|bad day/.test(s))return 'Sorry you feel that way. Want to talk about it, or should I tell you a joke?';
+  if(/thank/.test(s))return 'You are welcome!';
+  if(/bye|see you|good night/.test(s))return 'Bye! Come back and chat anytime.';
+  if(/\?$/.test(s))return pick(['Hmm, good question! What do you think?','I am not sure, but that sounds interesting. Tell me more!','Ooh, I would have to think about that one.']);
+  return pick(['Cool! Tell me more.','Nice! What else is going on?','Haha, I like that.','Really? That is awesome.','Interesting! Why do you say that?']);}
+function botSay(text){addMsg('Sunny',text);if(!window.speechSynthesis)return;try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(text);if(botVoice)u.voice=botVoice;u.pitch=1.3;u.rate=1.05;u.onstart=function(){botTalking=true;};u.onend=u.onerror=function(){botTalking=false;};speechSynthesis.speak(u);}catch(e){}}
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function listen(){if(!SR){toast('Voice talk is not supported here. Type in the chat instead.');return;}var r=new SR();r.lang='en-US';r.interimResults=false;
+  $('talkBtn').textContent='👂 Listening...';r.onresult=function(e){var q=e.results[0][0].transcript;addMsg(myName+' (you)',q);setTimeout(function(){botSay(botReply(q));},400);};
+  r.onend=function(){$('talkBtn').textContent='🗣️ Talk';};r.onerror=function(){$('talkBtn').textContent='🗣️ Talk';};try{r.start();}catch(e){}}
+
+// ---------- tiles + chat ----------
+var tiles={},unread=0;
+function addTile(id,name,stream,el){var tl=tiles[id];
+  if(!tl){tl=document.createElement('div');tl.className='tile';var v=el||document.createElement('video');if(!el){v.autoplay=true;v.playsInline=true;v.setAttribute('playsinline','');}
+    var nm=document.createElement('div');nm.className='nm';tl.appendChild(v);tl.appendChild(nm);tl._v=v;tl._n=nm;$('grid').appendChild(tl);tiles[id]=tl;}
+  tl._n.textContent=name||'Friend';if(stream&&tl._v.srcObject!==stream){tl._v.srcObject=stream;tl._v.play().catch(function(){});}roomStatus();}
+function dropTile(id){if(tiles[id]){tiles[id].remove();delete tiles[id];}roomStatus();}
+function roomStatus(){var n=Object.keys(tiles).length;$('status').textContent=inAI?'AI buddy':n+'/'+MAX+' in party';}
+function addMsg(name,text){var d=document.createElement('div');d.className='m';var b=document.createElement('b');b.textContent=name+': ';d.appendChild(b);d.appendChild(document.createTextNode(text));$('msgs').appendChild(d);$('msgs').scrollTop=1e9;
+  if($('chat').style.display!=='flex'){unread++;$('chatBtn').textContent='💬 Chat ('+unread+')';}}
+function sys(text){var d=document.createElement('div');d.className='sys';d.textContent=text;$('msgs').appendChild(d);$('msgs').scrollTop=1e9;}
+
+// ---------- network ----------
+var peer=null,conns={},waiters={},calls={},names={};
+var inParty=false,isHost=false,partyHost=null,members={},pendingJoin=null;
+function nameOf(id){var c=codeOf(id);return names[id]||(friends[c]&&friends[c].name)||c;}
+function send(id,o){var c=conns[id];if(c&&c.open){try{c.send(o);return true;}catch(e){}}return false;}
+function ensureConn(id,cb){var c=conns[id];if(c&&c.open){cb&&cb(c);return;}
+  (waiters[id]=waiters[id]||[]).push(cb||function(){});if(c)return;
+  if(!peer||!peer.open)return;c=peer.connect(id,{reliable:true});setupConn(c);
+  setTimeout(function(){if(conns[id]===c&&!c.open){try{c.close();}catch(e){}delete conns[id];failWaiters(id);renderFriends();}},9000);}
+function failWaiters(id){var w=waiters[id];delete waiters[id];(w||[]).forEach(function(f){try{f(null);}catch(e){}});}
+function setupConn(c){var id=c.peer;if(conns[id]&&conns[id]!==c&&conns[id].open){c.on('data',function(d){onData(id,d);});return;}conns[id]=c;
+  c.on('open',function(){conns[id]=c;c.send({t:'hi',name:myName});var fc=codeOf(id);if(friends[fc]&&friends[fc].status==='sent')c.send({t:'freq',name:myName});
+    var w=waiters[id];delete waiters[id];(w||[]).forEach(function(f){try{f(c);}catch(e){}});renderFriends();});
+  c.on('data',function(d){onData(id,d);});
+  c.on('close',function(){if(conns[id]===c)delete conns[id];if(members[id])memberLeft(id);renderFriends();});
+  c.on('error',function(){});}
+function onData(id,d){if(!d||!d.t)return;var fc=codeOf(id);
+  switch(d.t){
+  case 'hi':names[id]=String(d.name||fc).slice(0,20);if(friends[fc]&&friends[fc].status==='friend'&&friends[fc].name!==names[id]){friends[fc].name=names[id];saveFriends();}if(tiles[id])addTile(id,names[id]);renderFriends();break;
+  case 'freq':var nm=String(d.name||fc).slice(0,20);
+    if(friends[fc]&&friends[fc].status==='friend'){send(id,{t:'facc',name:myName});break;}
+    if(friends[fc]&&friends[fc].status==='sent'){friends[fc]={name:nm,status:'friend'};saveFriends();send(id,{t:'facc',name:myName});renderFriends();break;}
+    requests[fc]=nm;renderRequests();toast(nm+' wants to be your friend',[{label:'Accept',cls:'green',fn:function(){acceptReq(fc);}},{label:'Decline',cls:'off',fn:function(){delete requests[fc];renderRequests();}}],20000);break;
+  case 'facc':friends[fc]={name:String(d.name||fc).slice(0,20),status:'friend'};saveFriends();renderFriends();toast(friends[fc].name+' is now your friend!');break;
+  case 'invite':if(!isFriend(fc))break;var hn=nameOf(id);toast(hn+' invited you to a party ('+(d.count||1)+'/'+MAX+')',[{label:'Join',cls:'green',fn:function(){joinParty(id);}},{label:'No thanks',cls:'off'}],20000);break;
+  case 'quick':if(!isFriend(fc))break;var qn=nameOf(id);
+    if(inParty&&Object.keys(members).length+1>=MAX){send(id,{t:'quickno'});break;}
+    toast(qn+' wants a quick chat',[{label:'Accept',cls:'green',fn:function(){acceptQuick(id);}},{label:'Skip',cls:'off',fn:function(){send(id,{t:'quickno'});}},{label:'',onTimeout:true,fn:function(){send(id,{t:'quickno'});}}].filter(function(b){return b.label;}).concat([]),12000);
+    setTimeout(function(){},0);break;
+  case 'quickyes':if(skipState&&skipState.waiting===id){clearTimeout(skipState.timer);skipState=null;joinParty(id);}break;
+  case 'quickno':if(skipState&&skipState.waiting===id){clearTimeout(skipState.timer);tryNext();}break;
+  case 'join':
+    if(!inParty||!isHost){send(id,{t:'nope'});break;}
+    if(Object.keys(members).length+1>=MAX){send(id,{t:'full'});break;}
+    send(id,{t:'welcome',ids:Object.keys(members)});members[id]=1;sys(nameOf(id)+' joined');roomStatus();break;
+  case 'welcome':if(pendingJoin!==id)break;pendingJoin=null;enterRoom(false,id);members[id]=1;callPeer(id);
+    (d.ids||[]).forEach(function(o){if(o===myId)return;ensureConn(o,function(c){if(!c)return;send(o,{t:'member',host:partyHost});members[o]=1;callPeer(o);});});break;
+  case 'full':if(pendingJoin===id){pendingJoin=null;homeMsg('That party is full (10 people max).');}break;
+  case 'nope':if(pendingJoin===id){pendingJoin=null;homeMsg(nameOf(id)+' is not hosting a party right now.');}break;
+  case 'member':if(inParty&&d.host===partyHost)members[id]=1;break;
+  case 'bye':if(members[id])memberLeft(id);break;
+  case 'msg':if(members[id])addMsg(nameOf(id),String(d.text||'').slice(0,300));break;
+  }}
+function isFriend(fc){return friends[fc]&&friends[fc].status==='friend';}
+function callPeer(id){if(calls[id]||!outStream)return;var call=peer.call(id,outStream,{metadata:{host:partyHost,name:myName}});if(call)setupCall(call);}
+function setupCall(call){calls[call.peer]=call;call.on('stream',function(s){addTile(call.peer,nameOf(call.peer),s);});call.on('close',function(){if(calls[call.peer]===call)delete calls[call.peer];dropTile(call.peer);});call.on('error',function(){});}
+function memberLeft(id){if(!members[id])return;delete members[id];if(calls[id]){try{calls[id].close();}catch(e){}delete calls[id];}dropTile(id);sys(nameOf(id)+' left');}
+
+function startPeer(){peer=new Peer(myId,{debug:0});
+  peer.on('open',function(){$('netStatus').textContent='🟢 You are online';refreshFriends();});
+  peer.on('connection',function(c){setupConn(c);});
+  peer.on('call',function(call){if(inParty&&call.metadata&&call.metadata.host===partyHost&&outStream){members[call.peer]=1;call.answer(outStream);setupCall(call);}else{try{call.close();}catch(e){}}});
+  peer.on('error',function(e){
+    if(e.type==='unavailable-id'){$('netStatus').textContent='Vibe Call is already open in another tab. Close it and reload this page.';return;}
+    if(e.type==='peer-unavailable'){var m=String(e.message||'').match(/peer\s+(\S+)/i);var id=m&&m[1];if(id){if(conns[id]&&!conns[id].open)delete conns[id];failWaiters(id);
+      if(pendingJoin===id){pendingJoin=null;homeMsg(nameOf(id)+' is offline or the code is wrong.');}
+      if(skipState&&skipState.waiting===id){clearTimeout(skipState.timer);tryNext();}}renderFriends();return;}
+    if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){$('netStatus').textContent='Connection lost, retrying...';}});
+  peer.on('disconnected',function(){$('netStatus').textContent='Reconnecting...';setTimeout(function(){try{peer.reconnect();}catch(x){}},2000);});}
+function refreshFriends(){Object.keys(friends).forEach(function(fc){var id=idOf(fc);if(!conns[id])ensureConn(id);});renderFriends();}
+setInterval(function(){if(peer&&peer.open)refreshFriends();},20000);
+function online(fc){var c=conns[idOf(fc)];return !!(c&&c.open);}
+
+// ---------- friends UI ----------
+function renderFriends(){var el=$('friendList'),el2=$('friendsInCall');var codes=Object.keys(friends);
+  codes.sort(function(a,b){return (online(b)-online(a))||String(friends[a].name).localeCompare(friends[b].name);});
+  function build(target,inRoom){target.innerHTML='';if(!codes.length){target.innerHTML='<p class="muted">No friends yet. Share your friend code or add theirs.</p>';return;}
+    codes.forEach(function(fc){var f=friends[fc],on=online(fc),row=document.createElement('div');row.className='fr';
+      var l=document.createElement('div');var dt=document.createElement('span');dt.className='dot'+(on?' on':'');l.appendChild(dt);l.appendChild(document.createTextNode(f.name+(f.status==='sent'?' (request sent)':'')));
+      var sub=document.createElement('div');sub.className='muted';sub.textContent=fc+(on?' · online':' · offline');l.appendChild(sub);row.appendChild(l);
+      var r=document.createElement('div');
+      if(f.status==='friend'&&on){var b=document.createElement('button');b.className='small green';b.textContent=members[idOf(fc)]?'In party':'Invite';b.disabled=!!members[idOf(fc)];b.onclick=function(){inviteFriend(fc);};r.appendChild(b);}
+      if(!inRoom){var x=document.createElement('button');x.className='small off';x.textContent='✕';x.title='Remove';x.onclick=function(){if(confirm('Remove '+f.name+'?')){delete friends[fc];saveFriends();renderFriends();}};r.appendChild(x);}
+      row.appendChild(r);target.appendChild(row);});}
+  build(el,false);build(el2,true);}
+function renderRequests(){var el=$('requests');el.innerHTML='';Object.keys(requests).forEach(function(fc){var row=document.createElement('div');row.className='fr';row.appendChild(document.createTextNode(requests[fc]+' wants to be friends'));
+  var r=document.createElement('div');var a=document.createElement('button');a.className='small green';a.textContent='Accept';a.onclick=function(){acceptReq(fc);};var d=document.createElement('button');d.className='small off';d.textContent='Decline';d.onclick=function(){delete requests[fc];renderRequests();};r.appendChild(a);r.appendChild(d);row.appendChild(r);el.appendChild(row);});}
+function acceptReq(fc){var nm=requests[fc]||fc;delete requests[fc];friends[fc]={name:nm,status:'friend'};saveFriends();send(idOf(fc),{t:'facc',name:myName});renderRequests();renderFriends();toast(nm+' is now your friend!');}
+function addFriend(){var fc=$('addCode').value.trim().toUpperCase();if(fc.length!==6){homeMsg('Friend codes have 6 letters and numbers.');return;}if(fc===myCode){homeMsg('That is your own code.');return;}
+  if(isFriend(fc)){homeMsg('You are already friends.');return;}
+  friends[fc]={name:fc,status:'sent'};saveFriends();$('addCode').value='';renderFriends();
+  ensureConn(idOf(fc),function(c){if(c){toast('Friend request sent');}else toast('They are offline. The request goes out when they come online.');});}
+function inviteFriend(fc){var id=idOf(fc);
+  if(!inParty){startParty(function(){send(id,{t:'invite',count:Object.keys(members).length+1});toast('Invite sent to '+friends[fc].name);});return;}
+  if(!isHost){toast('Only the party host can invite people.');return;}
+  if(Object.keys(members).length+1>=MAX){toast('The party is full (10 people max).');return;}
+  send(id,{t:'invite',count:Object.keys(members).length+1});toast('Invite sent to '+friends[fc].name);}
+
+// ---------- party ----------
+function homeMsg(m){$('homeMsg').textContent=m;if($('room').style.display==='flex')toast(m);}
+function needName(){myName=($('name').value.trim()||'Player').slice(0,20);ls('vc_name',myName);}
+function enterRoom(host,hostId){inParty=true;isHost=host;partyHost=host?myId:hostId;members={};inAI=false;
+  $('home').style.display='none';$('room').style.display='flex';$('msgs').innerHTML='';
+  addTile('me',myName+' (you)',null,cvs);$('roomTitle').textContent=host?'Your party':nameOf(hostId)+"'s party";
+  $('talkBtn').style.display='none';$('invBtn').style.display='';sys(host?'Party started. Tap Invite to add online friends (10 people max).':'You joined the party.');roomStatus();renderFriends();}
+function startParty(after){if(!peer||!peer.open){homeMsg('Still going online, try again in a second.');return;}needName();
+  getCam().then(function(){leaveAI();enterRoom(true);after&&after();}).catch(camErr);}
+function joinParty(hostId){if(!peer||!peer.open){homeMsg('Still going online, try again in a second.');return;}needName();
+  if(inParty||inAI)leaveAll(true);
+  getCam().then(function(){pendingJoin=hostId;homeMsg('Joining...');ensureConn(hostId,function(c){if(!c){if(pendingJoin===hostId){pendingJoin=null;homeMsg(nameOf(hostId)+' is offline or the code is wrong.');}return;}send(hostId,{t:'join'});});}).catch(camErr);}
+function acceptQuick(id){var go=function(){send(id,{t:'quickyes'});};
+  if(inParty&&isHost){go();return;}if(inParty||inAI)leaveAll(true);startParty(go);}
+function camErr(){homeMsg('I need your camera and mic. Tap the lock icon next to the address, allow Camera and Microphone, then try again.');}
+function leaveAll(keepCam){Object.keys(members).forEach(function(id){send(id,{t:'bye'});});
+  Object.keys(calls).forEach(function(id){try{calls[id].close();}catch(e){}});calls={};members={};
+  Object.keys(tiles).forEach(function(id){tiles[id].remove();});tiles={};
+  inParty=false;isHost=false;partyHost=null;leaveAI();if(!keepCam)stopCam();
+  $('room').style.display='none';$('chat').style.display='none';$('invPanel').style.display='none';$('home').style.display='block';renderFriends();}
+function leaveAI(){if(inAI){inAI=false;try{speechSynthesis.cancel();}catch(e){}}}
+function startAI(note){needName();getCam().then(function(){if(inParty)leaveAll(true);
+  inAI=true;inParty=false;$('home').style.display='none';$('room').style.display='flex';$('msgs').innerHTML='';
+  addTile('me',myName+' (you)',null,cvs);addTile('ai','Sunny (AI buddy)',null,botCvs);
+  $('roomTitle').textContent='AI buddy';$('talkBtn').style.display='';$('invBtn').style.display='none';roomStatus();
+  if(note)sys(note);botSay('Hi '+myName+'! I am Sunny. Tap Talk to speak to me, or type in the chat.');}).catch(camErr);}
+
+// ---------- skip / quick chat ----------
+var skipState=null;
+function doSkip(){if(!peer||!peer.open){startAI('You are offline, so you are chatting with the AI buddy.');return;}
+  var cands=Object.keys(friends).filter(function(fc){return isFriend(fc)&&online(fc)&&!members[idOf(fc)]&&idOf(fc)!==partyHost;}).map(idOf);
+  for(var i=cands.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var x=cands[i];cands[i]=cands[j];cands[j]=x;}
+  if(inParty)leaveAll(true);skipState={list:cands,waiting:null,timer:null};
+  if(!cands.length){skipState=null;startAI('No friends are online right now, so you are chatting with the AI buddy.');return;}
+  homeMsg('Finding a friend...');tryNext();}
+function tryNext(){if(!skipState)return;var id=skipState.list.shift();
+  if(!id){skipState=null;startAI('Nobody picked up, so you are chatting with the AI buddy.');return;}
+  skipState.waiting=id;toast('Asking '+nameOf(id)+'...');
+  if(!send(id,{t:'quick',name:myName})){tryNext();return;}
+  skipState.timer=setTimeout(function(){if(skipState&&skipState.waiting===id)tryNext();},14000);}
+
+// ---------- UI wiring ----------
+FILTERS.forEach(function(f,i){var b=document.createElement('button');b.textContent=f[0];if(i===0)b.className='on';b.onclick=function(){filter=f[1];sticker=f[2];Array.prototype.forEach.call($('filters').children,function(x){x.className='';});b.className='on';};$('filters').appendChild(b);});
+$('name').addEventListener('change',function(){needName();Object.keys(conns).forEach(function(id){send(id,{t:'hi',name:myName});});});
+$('partyBtn').onclick=function(){startParty();};
+$('quickBtn').onclick=function(){needName();doSkip();};
+$('aiBtn').onclick=function(){startAI();};
+$('joinBtn').onclick=function(){var fc=$('joinCode').value.trim().toUpperCase();if(fc.length!==6){homeMsg('Type the host\'s 6-character friend code.');return;}if(fc===myCode){homeMsg('That is your own code. Tap Start a party instead.');return;}joinParty(idOf(fc));};
+$('addBtn').onclick=addFriend;
+$('shareCode').onclick=function(){var url=location.origin+location.pathname+'?add='+myCode;share('Add me on Vibe Call! My friend code: '+myCode,url);};
+$('shareParty').onclick=function(){var url=location.origin+location.pathname+'?join='+myCode;share('Join my Vibe Call party! Code: '+myCode,url);};
+function share(text,url){if(navigator.share)navigator.share({title:'Vibe Call',text:text,url:url}).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(text+' '+url).then(function(){toast('Link copied');});else prompt('Send this:',text+' '+url);}
+$('camBtn').onclick=function(){camOn=!camOn;this.textContent=camOn?'📷 On':'📷 Off';this.className=camOn?'':'off';};
+$('micBtn').onclick=function(){micOn=!micOn;var a=localCam&&localCam.getAudioTracks()[0];if(a)a.enabled=micOn;this.textContent=micOn?'🎤 On':'🎤 Muted';this.className=micOn?'':'off';};
+$('flipBtn').onclick=function(){facing=facing==='user'?'environment':'user';getCam().catch(function(){facing='user';getCam();});};
+$('chatBtn').onclick=function(){$('chat').style.display='flex';unread=0;this.textContent='💬 Chat';};
+$('closeChat').onclick=function(){$('chat').style.display='none';};
+$('invBtn').onclick=function(){renderFriends();$('invPanel').style.display='flex';};
+$('closeInv').onclick=function(){$('invPanel').style.display='none';};
+$('talkBtn').onclick=listen;
+$('skipBtn').onclick=function(){doSkip();};
+$('leaveBtn').onclick=function(){leaveAll(false);homeMsg('You left.');};
+function sendMsg(){var v=$('msgIn').value.trim();if(!v)return;$('msgIn').value='';addMsg(myName+' (you)',v);
+  if(inAI){setTimeout(function(){botSay(botReply(v));},500);return;}
+  Object.keys(members).forEach(function(id){send(id,{t:'msg',text:v});});}
+$('sendBtn').onclick=sendMsg;$('msgIn').addEventListener('keydown',function(e){if(e.key==='Enter')sendMsg();});
+
+var qs=new URLSearchParams(location.search);
+if(qs.get('add')){$('addCode').value=qs.get('add').toUpperCase().slice(0,6);homeMsg('Tap Add to send a friend request.');}
+if(qs.get('join')){$('joinCode').value=qs.get('join').toUpperCase().slice(0,6);homeMsg('Type your name and tap Join.');}
+renderFriends();startPeer();
+})();
+</script>
+</body>
+</html>
