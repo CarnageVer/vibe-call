@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Vibe Call</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d0a1f;color:#fff;font-family:system-ui,sans-serif;min-height:100vh}
+button,select,input{font:inherit}
+button{background:#7b3cff;color:#fff;border:0;border-radius:12px;padding:10px 14px;margin:3px;font-weight:700}
+button.off{background:#444}
+button.red{background:#ff3b5c}
+input{background:#1d1838;color:#fff;border:1px solid #3a3366;border-radius:10px;padding:10px;width:100%}
+#home{max-width:460px;margin:0 auto;padding:24px 16px;text-align:center}
+#home h1{font-size:40px;margin:10px 0 4px}
+#home p{opacity:.8}
+.row{display:flex;gap:8px;margin:10px 0}
+.row input{flex:1}
+#room{display:none;height:100vh;flex-direction:column}
+#top{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:#15112c}
+#code{font-weight:800;letter-spacing:3px;color:#ffe600}
+#grid{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;padding:6px;overflow:auto;align-content:start}
+.tile{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:3/4}
+.tile video,.tile canvas{width:100%;height:100%;object-fit:cover;display:block}
+.tile .nm{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:8px;font-size:13px}
+#bar{display:flex;flex-wrap:wrap;justify-content:center;padding:4px;background:#15112c}
+#filters{display:flex;overflow-x:auto;padding:4px;background:#110d26;gap:4px}
+#filters button{flex:0 0 auto;padding:8px 10px;font-size:14px;background:#2a2450}
+#filters button.on{background:#ff3b9d}
+#chat{display:none;position:fixed;right:0;top:0;bottom:0;width:min(360px,100%);background:#15112cf2;flex-direction:column;z-index:5}
+#msgs{flex:1;overflow:auto;padding:10px}
+.m{margin:6px 0;padding:8px 10px;background:#241e47;border-radius:12px;word-wrap:break-word}
+.m b{color:#ffe600}
+.sys{opacity:.6;font-size:13px;text-align:center}
+#status{font-size:13px;opacity:.8}
+</style>
+</head>
+<body>
+<div id="home">
+  <h1>📹 Vibe Call</h1>
+  <p>Video call your friends with camera, voice chat, text chat and filters.</p>
+  <div class="row"><input id="name" maxlength="20" placeholder="Your name"></div>
+  <button id="hostBtn" style="width:100%;padding:14px">Start a call</button>
+  <p>or join a friend's call with their code</p>
+  <div class="row"><input id="joinCode" maxlength="4" placeholder="4-letter code" style="text-transform:uppercase"><button id="joinBtn">Join</button></div>
+  <p id="homeMsg" style="color:#ffb3c4"></p>
+  <p style="font-size:13px">Only people you give your code to can join. Chrome will ask to use your camera and mic: tap Allow.</p>
+</div>
+
+<div id="room">
+  <div id="top"><div>Code: <span id="code">----</span> <button id="inviteBtn" style="padding:6px 10px">Invite</button></div><div id="status"></div></div>
+  <div id="grid"></div>
+  <div id="filters"></div>
+  <div id="bar">
+    <button id="camBtn">📷 Camera on</button>
+    <button id="micBtn">🎤 Voice on</button>
+    <button id="flipBtn">🔄 Flip</button>
+    <button id="chatBtn">💬 Chat</button>
+    <button id="leaveBtn" class="red">Leave</button>
+  </div>
+</div>
+
+<div id="chat">
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px"><b>Chat</b><button id="closeChat" style="padding:6px 10px">✕</button></div>
+  <div id="msgs"></div>
+  <div class="row" style="padding:8px;margin:0"><input id="msgIn" placeholder="Type a message" maxlength="300"><button id="sendBtn">Send</button></div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(function(){
+var $=function(id){return document.getElementById(id);};
+var PREFIX='vibecall-cv-';
+var peer=null,isHost=false,code='',myName='',localCam=null,outStream=null,camOn=true,micOn=true,facing='user';
+var conns={},calls={},names={},tiles={},unread=0;
+var filter='none',sticker='';
+var FILTERS=[
+ ['Normal','none',''],['B&W','grayscale(1)',''],['Retro','sepia(.9) contrast(1.1)',''],['Pop','saturate(2.2) contrast(1.2)',''],
+ ['Cool','hue-rotate(180deg) saturate(1.4)',''],['Neon','hue-rotate(270deg) saturate(3) contrast(1.3)',''],['Glow','brightness(1.3) blur(1.5px)',''],
+ ['Invert','invert(1)',''],['Dream','blur(2px) saturate(1.6) brightness(1.1)',''],
+ ['😎 Shades','none','😎'],['👑 Crown','none','👑'],['🐱 Cat','none','🐱'],['💖 Hearts','none','💖'],['🔥 Fire','none','🔥'],['✨ Sparkle','none','✨']
+];
+try{$('name').value=localStorage.getItem('vc_name')||'';}catch(e){}
+
+// ---------- local camera + filter canvas ----------
+var cvs=document.createElement('canvas');cvs.width=480;cvs.height=640;var cx=cvs.getContext('2d');
+var vid=document.createElement('video');vid.muted=true;vid.playsInline=true;vid.setAttribute('playsinline','');
+var t=0;
+function draw(){
+  t+=1/30;
+  var W=cvs.width,H=cvs.height;
+  cx.filter='none';cx.fillStyle='#111';cx.fillRect(0,0,W,H);
+  if(camOn&&vid.videoWidth){
+    var vw=vid.videoWidth,vh=vid.videoHeight,s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;
+    cx.save();cx.filter=filter;
+    if(facing==='user'){cx.translate(W,0);cx.scale(-1,1);}
+    cx.drawImage(vid,(W-dw)/2,(H-dh)/2,dw,dh);cx.restore();cx.filter='none';
+    if(sticker)drawSticker(W,H);
+  }else{
+    cx.fillStyle='#7b3cff';cx.beginPath();cx.arc(W/2,H/2-20,90,0,7);cx.fill();
+    cx.fillStyle='#fff';cx.font='bold 90px sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillText((myName||'?').charAt(0).toUpperCase(),W/2,H/2-16);
+    cx.font='bold 28px sans-serif';cx.fillText('Camera off',W/2,H/2+120);
+  }
+}
+function drawSticker(W,H){
+  cx.textAlign='center';cx.textBaseline='middle';
+  if(sticker==='😎'){cx.font='190px serif';cx.fillText('😎',W/2,H*0.40);}
+  else if(sticker==='👑'){cx.font='170px serif';cx.fillText('👑',W/2,H*0.13+Math.sin(t*3)*6);}
+  else if(sticker==='🐱'){cx.font='120px serif';cx.fillText('🐱',W*0.22,H*0.12);cx.fillText('🐱',W*0.78,H*0.12);}
+  else{cx.font='54px serif';for(var i=0;i<10;i++){var x=(i*97+t*40*(i%2?1:-1))%W;if(x<0)x+=W;var y=H-((t*90+i*71)%H);cx.fillText(sticker,x,y);}}
+}
+setInterval(draw,1000/30);
+
+function getCam(){
+  if(localCam)localCam.getTracks().forEach(function(tr){tr.stop();});
+  return navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:640},height:{ideal:480}},audio:{echoCancellation:true,noiseSuppression:true}})
+  .then(function(s){localCam=s;vid.srcObject=s;vid.play().catch(function(){});
+    var a=s.getAudioTracks()[0];if(a)a.enabled=micOn;
+    if(!outStream){outStream=cvs.captureStream(30);if(a)outStream.addTrack(a);}
+    else{var old=outStream.getAudioTracks()[0];if(old)outStream.removeTrack(old);if(a){outStream.addTrack(a);
+      Object.keys(calls).forEach(function(id){var pc=calls[id].peerConnection;if(!pc)return;pc.getSenders().forEach(function(sn){if(sn.track&&sn.track.kind==='audio')sn.replaceTrack(a);});});}}
+    return s;});
+}
+
+// ---------- tiles ----------
+function addTile(id,name,stream,isMe){
+  var tl=tiles[id];
+  if(!tl){tl=document.createElement('div');tl.className='tile';
+    var el=isMe?cvs:document.createElement('video');
+    if(!isMe){el.autoplay=true;el.playsInline=true;el.setAttribute('playsinline','');}
+    var nm=document.createElement('div');nm.className='nm';tl.appendChild(el);tl.appendChild(nm);tl._v=el;tl._n=nm;
+    $('grid').appendChild(tl);tiles[id]=tl;}
+  tl._n.textContent=(name||'Friend')+(isMe?' (you)':'');
+  if(stream&&!isMe&&tl._v.srcObject!==stream){tl._v.srcObject=stream;tl._v.play().catch(function(){});}
+  status();
+}
+function removePeer(id){
+  if(tiles[id]){tiles[id].remove();delete tiles[id];}
+  if(calls[id]){try{calls[id].close();}catch(e){}delete calls[id];}
+  if(conns[id]){try{conns[id].close();}catch(e){}delete conns[id];}
+  if(names[id]){sys(names[id]+' left');delete names[id];}
+  status();
+}
+function status(){var n=Object.keys(tiles).length;$('status').textContent=n+' in call';}
+
+// ---------- chat ----------
+function addMsg(name,text){var d=document.createElement('div');d.className='m';var b=document.createElement('b');b.textContent=name+': ';d.appendChild(b);d.appendChild(document.createTextNode(text));$('msgs').appendChild(d);$('msgs').scrollTop=1e9;
+  if($('chat').style.display!=='flex'){unread++;$('chatBtn').textContent='💬 Chat ('+unread+')';}}
+function sys(text){var d=document.createElement('div');d.className='sys';d.textContent=text;$('msgs').appendChild(d);$('msgs').scrollTop=1e9;}
+function broadcast(o){Object.keys(conns).forEach(function(id){try{if(conns[id].open)conns[id].send(o);}catch(e){}});}
+function sendMsg(){var v=$('msgIn').value.trim();if(!v)return;$('msgIn').value='';addMsg(myName+' (you)',v);broadcast({t:'msg',name:myName,text:v});}
+
+// ---------- networking ----------
+function setupConn(c){
+  c.on('open',function(){conns[c.peer]=c;c.send({t:'hi',name:myName});
+    if(isHost){var others=Object.keys(conns).filter(function(id){return id!==c.peer;});c.send({t:'list',ids:others});}});
+  c.on('data',function(d){if(!d||!d.t)return;
+    if(d.t==='hi'){var isNew=!names[c.peer];names[c.peer]=String(d.name||'Friend').slice(0,20);if(isNew)sys(names[c.peer]+' joined');if(tiles[c.peer])addTile(c.peer,names[c.peer]);}
+    else if(d.t==='list'){(d.ids||[]).forEach(function(id){if(id!==peer.id&&!conns[id])connectTo(id);});}
+    else if(d.t==='msg'){addMsg(String(d.name||'Friend').slice(0,20),String(d.text||'').slice(0,300));}
+  });
+  c.on('close',function(){removePeer(c.peer);});
+  c.on('error',function(){});
+}
+function setupCall(call){
+  calls[call.peer]=call;
+  call.on('stream',function(s){addTile(call.peer,names[call.peer]||(call.metadata&&call.metadata.name),s,false);});
+  call.on('close',function(){removePeer(call.peer);});
+  call.on('error',function(){});
+}
+function connectTo(id){
+  var c=peer.connect(id,{reliable:true});setupConn(c);
+  var call=peer.call(id,outStream,{metadata:{name:myName}});if(call)setupCall(call);
+}
+function startPeer(id,onOpen){
+  peer=new Peer(id,{debug:0});
+  peer.on('open',onOpen);
+  peer.on('connection',function(c){setupConn(c);});
+  peer.on('call',function(call){call.answer(outStream);setupCall(call);});
+  peer.on('error',function(e){
+    if(e.type==='unavailable-id'){peer.destroy();peer=null;makeCode();startPeer(PREFIX+code,onOpen);return;}
+    if(e.type==='peer-unavailable'){if(!isHost&&Object.keys(conns).length===0){backHome('No call with that code. Check the code and try again.');}return;}
+    if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){$('status').textContent='Connection lost, retrying...';try{peer.reconnect();}catch(x){}}
+  });
+  peer.on('disconnected',function(){try{peer.reconnect();}catch(x){}});
+}
+function makeCode(){var L='ABCDEFGHJKLMNPQRSTUVWXYZ';code='';for(var i=0;i<4;i++)code+=L[Math.floor(Math.random()*L.length)];}
+
+function enter(host){
+  myName=($('name').value.trim()||'Player').slice(0,20);try{localStorage.setItem('vc_name',myName);}catch(e){}
+  $('homeMsg').textContent='Starting camera...';
+  getCam().then(function(){
+    $('home').style.display='none';$('room').style.display='flex';
+    addTile('me',myName,null,true);
+    isHost=host;
+    if(host){makeCode();startPeer(PREFIX+code,function(){$('code').textContent=code;sys('Call started. Tap Invite to send the link, or share the code '+code);});}
+    else{code=$('joinCode').value.trim().toUpperCase();$('code').textContent=code;
+      startPeer(undefined,function(){connectTo(PREFIX+code);sys('Joining '+code+'...');});}
+  }).catch(function(){$('homeMsg').textContent='I need your camera and mic. Tap the lock icon next to the address, allow Camera and Microphone, then try again.';});
+}
+function backHome(msg){
+  try{if(peer)peer.destroy();}catch(e){}peer=null;
+  Object.keys(tiles).forEach(function(id){if(id!=='me')removePeer(id);});
+  if(tiles.me){tiles.me.remove();delete tiles.me;}
+  conns={};calls={};names={};
+  if(localCam)localCam.getTracks().forEach(function(tr){tr.stop();});localCam=null;outStream=null;
+  $('room').style.display='none';$('chat').style.display='none';$('home').style.display='block';$('homeMsg').textContent=msg||'';$('msgs').innerHTML='';
+}
+
+// ---------- UI ----------
+FILTERS.forEach(function(f,i){var b=document.createElement('button');b.textContent=f[0];if(i===0)b.className='on';
+  b.onclick=function(){filter=f[1];sticker=f[2];Array.prototype.forEach.call($('filters').children,function(x){x.className='';});b.className='on';};
+  $('filters').appendChild(b);});
+$('hostBtn').onclick=function(){enter(true);};
+$('joinBtn').onclick=function(){if($('joinCode').value.trim().length!==4){$('homeMsg').textContent='Type the 4-letter code first.';return;}enter(false);};
+$('camBtn').onclick=function(){camOn=!camOn;this.textContent=camOn?'📷 Camera on':'📷 Camera off';this.className=camOn?'':'off';};
+$('micBtn').onclick=function(){micOn=!micOn;var a=localCam&&localCam.getAudioTracks()[0];if(a)a.enabled=micOn;this.textContent=micOn?'🎤 Voice on':'🎤 Muted';this.className=micOn?'':'off';};
+$('flipBtn').onclick=function(){facing=facing==='user'?'environment':'user';getCam().catch(function(){facing='user';getCam();});};
+$('chatBtn').onclick=function(){$('chat').style.display='flex';unread=0;this.textContent='💬 Chat';$('msgIn').focus();};
+$('closeChat').onclick=function(){$('chat').style.display='none';};
+$('sendBtn').onclick=sendMsg;
+$('msgIn').addEventListener('keydown',function(e){if(e.key==='Enter')sendMsg();});
+$('leaveBtn').onclick=function(){backHome('You left the call.');};
+$('inviteBtn').onclick=function(){
+  var url=location.origin+location.pathname+'?join='+code;var text='Join my Vibe Call! Code: '+code+' '+url;
+  if(navigator.share){navigator.share({title:'Vibe Call',text:'Join my Vibe Call! Code: '+code,url:url}).catch(function(){});}
+  else if(navigator.clipboard){navigator.clipboard.writeText(text).then(function(){sys('Invite link copied');});}
+  else prompt('Send this to your friends:',text);
+};
+var q=new URLSearchParams(location.search).get('join');
+if(q){$('joinCode').value=q.toUpperCase().slice(0,4);$('homeMsg').textContent='Type your name and tap Join.';}
+})();
+</script>
+</body>
+</html>
